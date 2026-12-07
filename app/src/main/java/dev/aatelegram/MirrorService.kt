@@ -20,7 +20,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Observer
 
 /**
- * Reads Telegram's notifications and, while Android Auto is connected, reposts each conversation
+ * Reads Telegram's (and Nekogram's) notifications and, while Android Auto is connected, reposts each conversation
  * as a notification of our own. Our app declares Android Auto notification support, so the car
  * shows these copies; replies and mark-as-read go back through Telegram's own PendingIntents.
  */
@@ -61,7 +61,7 @@ class MirrorService : NotificationListenerService() {
     fun refresh() {
         if (active()) {
             val current = try { activeNotifications } catch (e: Exception) { null } ?: return
-            val telegram = current.filter { it.packageName in Mirror.TELEGRAM_PACKAGES }
+            val telegram = current.filter { Mirror.isSource(it.packageName) }
             telegram.forEach { mirror(it) }
             // Drop copies whose Telegram original went away while we weren't watching.
             val live = telegram.map { it.key }.toSet()
@@ -83,7 +83,7 @@ class MirrorService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (sbn.packageName !in Mirror.TELEGRAM_PACKAGES) return
+        if (!Mirror.isSource(sbn.packageName)) return
         if (!active()) return
         try {
             mirror(sbn)
@@ -93,12 +93,12 @@ class MirrorService : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
-        if (sbn.packageName !in Mirror.TELEGRAM_PACKAGES) return
+        if (!Mirror.isSource(sbn.packageName)) return
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         // Always cancel, even if we have no record of it: the copy may still be showing.
         Mirror.mirrored.remove(sbn.key)
         nm.cancel(copyId(sbn.key))
-        Mirror.log("Telegram removed ${shortKey(sbn.key)} (reason $reason); removed our copy")
+        Mirror.log("${Mirror.appForKey(sbn.key)} removed ${shortKey(sbn.key)} (reason $reason); removed our copy")
     }
 
     private fun mirror(sbn: StatusBarNotification) {
@@ -123,7 +123,7 @@ class MirrorService : NotificationListenerService() {
             }
         } else {
             if (text.isNullOrBlank()) return
-            style.addMessage(text, sbn.postTime, Person.Builder().setName(title ?: "Telegram").build())
+            style.addMessage(text, sbn.postTime, Person.Builder().setName(title ?: Mirror.appForKey(sbn.key)).build())
         }
 
         val last = style.messages.last()

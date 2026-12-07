@@ -7,6 +7,12 @@
     <!-- CarConnection asks Android Auto's content provider whether the phone is projecting. -->
     <queries>
         <provider android:authorities="androidx.car.app.connection" />
+        <!-- So the status screen can tell which supported apps are installed. -->
+        <package android:name="org.telegram.messenger" />
+        <package android:name="org.telegram.messenger.web" />
+        <package android:name="org.telegram.messenger.beta" />
+        <package android:name="tw.nekomimi.nekogram" />
+        <package android:name="tw.nekomimi.nekogram.beta" />
     </queries>
 
     <application

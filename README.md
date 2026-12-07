@@ -15,6 +15,7 @@ This app is not affiliated with Telegram.
 - Mark as read from the car marks the chat as read in Telegram.
 - When Telegram removes a notification, this app removes its copy on the phone.
 - Supported Telegram packages: `org.telegram.messenger` (Play Store), `org.telegram.messenger.web` (telegram.org) and `org.telegram.messenger.beta`.
+- Also mirrors [Nekogram](https://github.com/Nekogram/Nekogram), a Telegram fork that also hides its notifications from Android Auto: `tw.nekomimi.nekogram` and `tw.nekomimi.nekogram.beta`.
 
 ## Install
 

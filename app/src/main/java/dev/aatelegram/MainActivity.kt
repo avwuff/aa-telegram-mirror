@@ -109,13 +109,13 @@ class MainActivity : Activity() {
     private fun update() {
         val access = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         val post = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        val telegram = Mirror.TELEGRAM_PACKAGES.filter { isInstalled(it) }
+        val apps = Mirror.SOURCE_APPS.keys.filter { isInstalled(it) }
         status.text = buildString {
             appendLine("Notification access: ${if (access) "allowed" else "NOT ALLOWED"}")
             appendLine("Post notifications: ${if (post) "allowed" else "NOT ALLOWED"}")
             appendLine("Listener running: ${if (Mirror.service != null) "yes" else "no"}")
             appendLine("Android Auto: ${if (Mirror.carConnected) "connected" else "not connected"}")
-            appendLine("Telegram: ${telegram.ifEmpty { listOf("not found") }.joinToString()}")
+            appendLine("Telegram/Nekogram: ${apps.ifEmpty { listOf("not found") }.joinToString()}")
             append("Chats mirrored now: ${Mirror.mirrored.size}")
         }
         logView.text = Mirror.logText()

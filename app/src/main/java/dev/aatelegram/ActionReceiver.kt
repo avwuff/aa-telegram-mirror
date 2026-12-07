@@ -20,6 +20,7 @@ class ActionReceiver : BroadcastReceiver() {
         val key = intent.getStringExtra(Mirror.EXTRA_SOURCE_KEY) ?: return
         val chat = intent.getStringExtra(Mirror.EXTRA_CHAT) ?: MirrorService.shortKey(key)
         val nm = ctx.getSystemService(NotificationManager::class.java)
+        val app = Mirror.appForKey(key)
         val target = IntentCompat.getParcelableExtra(intent, Mirror.EXTRA_TARGET, PendingIntent::class.java)
 
         when (intent.action) {
@@ -31,7 +32,7 @@ class ActionReceiver : BroadcastReceiver() {
                     text.isNullOrEmpty() -> Mirror.log("Reply to \"$chat\" arrived without text")
                     target == null || resultKey == null ->
                         // Telegram gives some chats (channels, read-only groups) no inline reply.
-                        Mirror.log("Can't reply to \"$chat\": Telegram offers no reply for this chat")
+                        Mirror.log("Can't reply to \"$chat\": $app offers no reply for this chat")
                     else -> try {
                         val fillIn = Intent()
                         RemoteInput.addResultsToIntent(
@@ -40,7 +41,7 @@ class ActionReceiver : BroadcastReceiver() {
                         )
                         RemoteInput.setResultsSource(fillIn, RemoteInput.SOURCE_FREE_FORM_INPUT)
                         target.send(ctx, 0, fillIn)
-                        Mirror.log("Sent reply to \"$chat\" via Telegram (${text.length} chars)")
+                        Mirror.log("Sent reply to \"$chat\" via $app (${text.length} chars)")
                     } catch (e: Exception) {
                         Mirror.log("Reply to \"$chat\" failed: $e")
                     }
@@ -48,10 +49,10 @@ class ActionReceiver : BroadcastReceiver() {
             }
             Mirror.ACTION_READ -> when {
                 key == Mirror.TEST_KEY -> Mirror.log("Test message marked as read")
-                target == null -> Mirror.log("No mark-as-read action from Telegram for \"$chat\"; dismissed our copy only")
+                target == null -> Mirror.log("No mark-as-read action from $app for \"$chat\"; dismissed our copy only")
                 else -> try {
                     target.send()
-                    Mirror.log("Marked \"$chat\" as read via Telegram")
+                    Mirror.log("Marked \"$chat\" as read via $app")
                 } catch (e: Exception) {
                     Mirror.log("Mark \"$chat\" as read failed: $e")
                 }

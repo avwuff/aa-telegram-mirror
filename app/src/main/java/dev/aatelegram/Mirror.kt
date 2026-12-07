@@ -23,11 +23,19 @@ object Mirror {
     const val PREFS = "settings"
     const val PREF_ALWAYS = "mirror_without_car"
 
-    val TELEGRAM_PACKAGES = setOf(
-        "org.telegram.messenger",
-        "org.telegram.messenger.web",
-        "org.telegram.messenger.beta",
+    /** Apps we mirror: package -> name for the log. Nekogram is a Telegram fork with the same notifications. */
+    val SOURCE_APPS = mapOf(
+        "org.telegram.messenger" to "Telegram",
+        "org.telegram.messenger.web" to "Telegram",
+        "org.telegram.messenger.beta" to "Telegram",
+        "tw.nekomimi.nekogram" to "Nekogram",
+        "tw.nekomimi.nekogram.beta" to "Nekogram",
     )
+
+    fun isSource(pkg: String) = pkg in SOURCE_APPS
+
+    /** App name for a notification key such as "0|org.telegram.messenger|<id>|null|<uid>". */
+    fun appForKey(key: String): String = SOURCE_APPS[key.split('|').getOrNull(1)] ?: "Telegram"
 
     /** Telegram's own action, carried inside our action's intent. */
     const val EXTRA_TARGET = "telegram_action"
