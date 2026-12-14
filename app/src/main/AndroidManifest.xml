@@ -49,6 +49,16 @@
             </intent-filter>
         </service>
 
+        <!-- Android Auto media app: shows Telegram's music player, which Telegram no longer offers to the car. -->
+        <service
+            android:name=".MediaService"
+            android:exported="true"
+            android:label="@string/media_name">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".ActionReceiver"
             android:exported="false" />

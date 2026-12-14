@@ -5,7 +5,6 @@ import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
@@ -60,15 +59,17 @@ class MainActivity : Activity() {
         col.addView(button("Allow posting notifications") {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         })
-        col.addView(Switch(this).apply {
-            text = "Mirror even without Android Auto (for testing)"
-            isChecked = Mirror.alwaysMirror(context)
-            setPadding(0, pad / 2, 0, pad / 2)
-            setOnCheckedChangeListener { _, on ->
-                getSharedPreferences(Mirror.PREFS, Context.MODE_PRIVATE).edit().putBoolean(Mirror.PREF_ALWAYS, on).apply()
-                Mirror.log(if (on) "Mirroring always on" else "Mirroring only with Android Auto")
-                Mirror.service?.refresh()
-            }
+        col.addView(switch("Show group chats", Mirror.mirrorGroups(this), pad) { on ->
+            Mirror.setPref(this, Mirror.PREF_GROUPS, on)
+            Mirror.log(if (on) "Group chats shown" else "Group chats hidden")
+        })
+        col.addView(switch("Hide pinned-message notices", Mirror.hidePins(this), pad) { on ->
+            Mirror.setPref(this, Mirror.PREF_HIDE_PINS, on)
+            Mirror.log(if (on) "Pinned-message notices hidden" else "Pinned-message notices shown")
+        })
+        col.addView(switch("Mirror even without Android Auto (for testing)", Mirror.alwaysMirror(this), pad) { on ->
+            Mirror.setPref(this, Mirror.PREF_ALWAYS, on)
+            Mirror.log(if (on) "Mirroring always on" else "Mirroring only with Android Auto")
         })
         col.addView(button("Send a test message") { postTest() })
 
@@ -103,6 +104,17 @@ class MainActivity : Activity() {
         handler.removeCallbacks(ticker)
     }
 
+    private fun switch(label: String, checked: Boolean, pad: Int, onChange: (Boolean) -> Unit) =
+        Switch(this).apply {
+            text = label
+            isChecked = checked
+            setPadding(0, pad / 2, 0, pad / 2)
+            setOnCheckedChangeListener { _, on ->
+                onChange(on)
+                Mirror.service?.refresh()
+            }
+        }
+
     private fun button(label: String, onClick: (View) -> Unit) =
         Button(this).apply { text = label; setOnClickListener(onClick) }
 
@@ -116,7 +128,8 @@ class MainActivity : Activity() {
             appendLine("Listener running: ${if (Mirror.service != null) "yes" else "no"}")
             appendLine("Android Auto: ${if (Mirror.carConnected) "connected" else "not connected"}")
             appendLine("Telegram/Nekogram: ${apps.ifEmpty { listOf("not found") }.joinToString()}")
-            append("Chats mirrored now: ${Mirror.mirrored.size}")
+            appendLine("Chats mirrored now: ${Mirror.mirrored.size}")
+            append("Music player: ${MediaBridge.metadata?.description?.title?.let { "\"$it\"" } ?: "none"}")
         }
         logView.text = Mirror.logText()
     }

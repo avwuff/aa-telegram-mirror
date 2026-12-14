@@ -62,13 +62,31 @@ class MirrorService : NotificationListenerService() {
         if (active()) {
             val current = try { activeNotifications } catch (e: Exception) { null } ?: return
             val telegram = current.filter { Mirror.isSource(it.packageName) }
-            telegram.forEach { mirror(it) }
+            val player = telegram.firstOrNull { MediaBridge.isMedia(it) }
+            if (player != null) MediaBridge.attach(this, player) else MediaBridge.detach(this)
+            telegram.forEach { handle(it) }
             // Drop copies whose Telegram original went away while we weren't watching.
             val live = telegram.map { it.key }.toSet()
             cancelOurCopies { it !in live && it != Mirror.TEST_KEY }
         } else {
+            MediaBridge.detach(this)
             cancelOurCopies { it != Mirror.TEST_KEY }
         }
+    }
+
+    private fun handle(sbn: StatusBarNotification) {
+        if (MediaBridge.isMedia(sbn)) {
+            MediaBridge.attach(this, sbn)
+            dropCopy(sbn.key) // in case an older version mirrored the player as a message
+        } else {
+            mirror(sbn)
+        }
+    }
+
+    /** Removes our copy of this chat, if there is one. */
+    private fun dropCopy(key: String) {
+        Mirror.mirrored.remove(key)
+        nm.cancel(copyId(key))
     }
 
     /** Cancels our own posted copies (found by asking the system, not from memory) whose source key matches. */
@@ -86,7 +104,7 @@ class MirrorService : NotificationListenerService() {
         if (!Mirror.isSource(sbn.packageName)) return
         if (!active()) return
         try {
-            mirror(sbn)
+            handle(sbn)
         } catch (e: Exception) {
             Mirror.log("Failed to mirror ${shortKey(sbn.key)}: $e")
         }
@@ -94,8 +112,13 @@ class MirrorService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
         if (!Mirror.isSource(sbn.packageName)) return
+        if (MediaBridge.isSourceKey(sbn.key)) {
+            MediaBridge.detach(this)
+            return
+        }
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         // Always cancel, even if we have no record of it: the copy may still be showing.
+        Mirror.skipped.remove(sbn.key)
         Mirror.mirrored.remove(sbn.key)
         nm.cancel(copyId(sbn.key))
         Mirror.log("${Mirror.appForKey(sbn.key)} removed ${shortKey(sbn.key)} (reason $reason); removed our copy")
@@ -105,11 +128,19 @@ class MirrorService : NotificationListenerService() {
         val n = sbn.notification
         // Telegram posts one notification per chat plus a group summary; the summary has no actions.
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        // Ongoing notifications (calls, uploads, location sharing) are not messages.
+        if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
 
         val extras = n.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)
         val src = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
+
+        if (src?.isGroupConversation == true && !Mirror.mirrorGroups(this)) {
+            skip(sbn.key, "group chat \"${src.conversationTitle ?: title}\"")
+            return
+        }
+        val hidePins = Mirror.hidePins(this)
 
         val me = src?.user?.let(::cleanPerson) ?: Person.Builder().setName("Me").build()
         val style = NotificationCompat.MessagingStyle(me)
@@ -117,13 +148,20 @@ class MirrorService : NotificationListenerService() {
             style.conversationTitle = src.conversationTitle
             style.isGroupConversation = src.isGroupConversation
             for (m in src.messages) {
+                if (hidePins && isPinNotice(m.text, m.person?.name)) continue
                 style.addMessage(
                     NotificationCompat.MessagingStyle.Message(m.text ?: "", m.timestamp, m.person?.let(::cleanPerson))
                 )
             }
         } else {
             if (text.isNullOrBlank()) return
-            style.addMessage(text, sbn.postTime, Person.Builder().setName(title ?: Mirror.appForKey(sbn.key)).build())
+            if (!(hidePins && isPinNotice(text, title))) {
+                style.addMessage(text, sbn.postTime, Person.Builder().setName(title ?: Mirror.appForKey(sbn.key)).build())
+            }
+        }
+        if (style.messages.isEmpty()) {
+            skip(sbn.key, "pinned-message notice in \"${src?.conversationTitle ?: title}\"")
+            return
         }
 
         val last = style.messages.last()
@@ -146,6 +184,7 @@ class MirrorService : NotificationListenerService() {
         val read = actions.firstOrNull { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ }
             ?: actions.firstOrNull { it.remoteInputs.isNullOrEmpty() && it.title?.contains("read", ignoreCase = true) == true }
 
+        Mirror.skipped.remove(sbn.key)
         val isNew = !Mirror.mirrored.containsKey(sbn.key)
         Mirror.mirrored[sbn.key] = signature
 
@@ -179,6 +218,13 @@ class MirrorService : NotificationListenerService() {
         )
     }
 
+    /** Logs why a notification isn't mirrored, and removes any copy of it we already posted. */
+    private fun skip(key: String, why: String) {
+        val had = Mirror.mirrored.containsKey(key)
+        dropCopy(key)
+        if (Mirror.skipped.put(key, why) != why || had) Mirror.log("Skipped $why ${shortKey(key)}")
+    }
+
     /** Person icons from Telegram may be URIs or resources of Telegram's package; turn them into bitmaps. */
     private fun cleanPerson(p: Person): Person {
         val icon = p.icon ?: return p
@@ -202,6 +248,20 @@ class MirrorService : NotificationListenerService() {
          * messaging app: Android Auto didn't remove copies that shared one id and differed by tag.
          */
         fun copyId(sourceKey: String): Int = sourceKey.hashCode()
+
+        /**
+         * Telegram's service message when someone pins a message, such as
+         * `Alice pinned "hello" in the group Friends` or `Alice pinned a photo`.
+         * The sender's name may be left out of the text. Only the English wording is recognised.
+         */
+        private val PIN_NOTICE = Regex("""^pinned (a |an |the |"|«|“|„)""")
+
+        fun isPinNotice(text: CharSequence?, sender: CharSequence?): Boolean {
+            val t = text?.toString()?.trim() ?: return false
+            val name = sender?.toString()?.trim()
+            val rest = if (!name.isNullOrEmpty() && t.startsWith("$name ")) t.substring(name.length + 1) else t
+            return PIN_NOTICE.containsMatchIn(rest)
+        }
 
         /** Telegram's key looks like "0|org.telegram.messenger|<id>|null|<uid>"; the id is enough for logs. */
         fun shortKey(key: String): String = key.split('|').getOrNull(2)?.let { "#$it" } ?: key

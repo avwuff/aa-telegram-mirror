@@ -22,6 +22,8 @@ object Mirror {
 
     const val PREFS = "settings"
     const val PREF_ALWAYS = "mirror_without_car"
+    const val PREF_GROUPS = "mirror_groups"
+    const val PREF_HIDE_PINS = "hide_pins"
 
     /** Apps we mirror: package -> name for the log. Nekogram is a Telegram fork with the same notifications. */
     val SOURCE_APPS = mapOf(
@@ -50,6 +52,9 @@ object Mirror {
      */
     val mirrored = ConcurrentHashMap<String, String>()
 
+    /** Notifications we chose not to mirror: key -> reason, so each is logged once. */
+    val skipped = ConcurrentHashMap<String, String>()
+
     @Volatile var carConnected = false
     @Volatile var service: MirrorService? = null
 
@@ -66,8 +71,15 @@ object Mirror {
 
     fun logText(): String = synchronized(log) { log.joinToString("\n") }
 
-    fun alwaysMirror(ctx: Context): Boolean =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(PREF_ALWAYS, false)
+    private fun pref(ctx: Context, key: String, default: Boolean) =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(key, default)
+
+    fun alwaysMirror(ctx: Context) = pref(ctx, PREF_ALWAYS, false)
+    fun mirrorGroups(ctx: Context) = pref(ctx, PREF_GROUPS, true)
+    fun hidePins(ctx: Context) = pref(ctx, PREF_HIDE_PINS, true)
+
+    fun setPref(ctx: Context, key: String, on: Boolean) =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(key, on).apply()
 
     fun ensureChannel(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)

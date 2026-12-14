@@ -14,8 +14,8 @@ android {
         applicationId = "dev.aatelegram.notifications"
         minSdk = 31
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
     }
 
     buildTypes {
@@ -41,4 +41,5 @@ tasks.withType<KotlinJvmCompile>().configureEach {
 dependencies {
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.car.app:app:1.7.0")
+    implementation("androidx.media:media:1.7.0")
 }
